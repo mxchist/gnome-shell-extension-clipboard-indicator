@@ -134,6 +134,14 @@ const ClipboardIndicator = GObject.registerClass({
             this._updateTopbarLayout();
             this._setupListener();
             this._setupHistoryIntervalClearing();
+        })
+        .catch((e) => {
+            if (e instanceof SyntaxError) {
+                if (e.message.startsWith('JSON.parse: unexpected end of data')) {
+                    console.error('Clipboard Indicator: The registry file was found to be empty. Initializing it with an empty array.');
+                    this.initializeCachefileWithEmptyArray();
+                }
+            }
         });
     }
 
@@ -168,7 +176,12 @@ const ClipboardIndicator = GObject.registerClass({
 
     async _buildMenu () {
         let that = this;
-        const clipHistory = await this._getCache();
+        const clipHistory = await this._getCache()
+        .catch((e) => {
+            if (e instanceof SyntaxError) {
+                return new Promise((_, reject) => reject(e));
+            }
+        });
         let lastIdx = clipHistory.length - 1;
         let clipItemsArr = that.clipItemsRadioGroup;
 
@@ -742,6 +755,10 @@ const ClipboardIndicator = GObject.registerClass({
 
     _getCache () {
         return this.registry.read();
+    }
+
+    initializeCachefileWithEmptyArray () {
+        this.registry.initializeCachefileWithEmptyArray();
     }
 
     #addToCache (entry) {

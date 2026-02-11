@@ -64,8 +64,24 @@ export class Registry {
         });
     }
 
+    initializeCachefileWithEmptyArray() {
+        const registryContent = [];
+        this.writeToFile(registryContent);
+    }
+
+    isCachefileEmpty() {
+        let file = Gio.file_new_for_path(this.REGISTRY_PATH);
+        file.query_info_async('*', FileQueryInfoFlags.NONE,
+            GLib.PRIORITY_DEFAULT, null, (src, res) => {
+                let [success, contents] = obj.load_contents_finish(res);
+                console.assert(success, true);
+                return contents.length == 0;
+            }
+        )
+    }
+
     async read () {
-        return new Promise(resolve => {
+        return new Promise((resolve, reject) => {
             if (GLib.file_test(this.REGISTRY_PATH, FileTest.EXISTS)) {
                 let file = Gio.file_new_for_path(this.REGISTRY_PATH);
                 let CACHE_FILE_SIZE = this.settings.get_int(PrefsFields.CACHE_FILE_SIZE);
@@ -89,34 +105,38 @@ export class Registry {
 
                         if (success) {
                             let max_size = this.settings.get_int(PrefsFields.HISTORY_SIZE);
-                            const registry = JSON.parse(new TextDecoder().decode(contents));
-                            const entriesPromises = registry.map(
-                                jsonEntry => {
-                                    return ClipboardEntry.fromJSON(jsonEntry)
-                                }
-                            );
+                            try {
+                                const registry = JSON.parse(new TextDecoder().decode(contents));
+                                const entriesPromises = registry.map(
+                                    jsonEntry => {
+                                        return ClipboardEntry.fromJSON(jsonEntry)
+                                    }
+                                );
 
-                            Promise.all(entriesPromises).then(clipboardEntries => {
-                                clipboardEntries = clipboardEntries
-                                    .filter(entry => entry !== null);
+                                Promise.all(entriesPromises).then(clipboardEntries => {
+                                    clipboardEntries = clipboardEntries
+                                        .filter(entry => entry !== null);
 
-                                let registryNoFavorite = clipboardEntries
-                                    .filter(entry => entry.isFavorite());
+                                    let registryNoFavorite = clipboardEntries
+                                        .filter(entry => entry.isFavorite());
 
-                                while (registryNoFavorite.length > max_size) {
-                                    let oldestNoFavorite = registryNoFavorite.shift();
-                                    let itemIdx = clipboardEntries.indexOf(oldestNoFavorite);
-                                    clipboardEntries.splice(itemIdx,1);
+                                    while (registryNoFavorite.length > max_size) {
+                                        let oldestNoFavorite = registryNoFavorite.shift();
+                                        let itemIdx = clipboardEntries.indexOf(oldestNoFavorite);
+                                        clipboardEntries.splice(itemIdx,1);
 
-                                    registryNoFavorite = clipboardEntries.filter(
-                                        entry => entry.isFavorite()
-                                    );
-                                }
+                                        registryNoFavorite = clipboardEntries.filter(
+                                            entry => entry.isFavorite()
+                                        );
+                                    }
 
-                                resolve(clipboardEntries);
-                            }).catch(e => {
-                                console.error(e);
-                            });
+                                    resolve(clipboardEntries);
+                                }).catch(e => {
+                                    console.error(e);
+                                });
+                            } catch (e) {
+                                reject(e);
+                            }
                         }
                         else {
                             console.error('Clipboard Indicator: failed to open registry file');
